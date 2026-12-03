@@ -205,6 +205,19 @@ table.rc tr.act td { text-align: left; white-space: normal; padding-top: 0; }
 table.rc tr.act .sbtn { margin: 0 6px 0 0; font-size: 13px; min-height: 34px; padding: 5px 10px; }
 table.rc tr.act .msg { margin-top: 4px; }
 table.rc tr.act .msg:empty { display: none; }
+.fixblk { border-color: #d97706; }
+.fixitem { border-top: 1px solid var(--line); padding: 12px 0 4px; }
+.fixitem:first-of-type { border-top: 0; }
+.fixhead { font-weight: 600; font-size: 15px; word-break: keep-all; }
+.fixreq { margin: 6px 0; color: #b45309; font-size: 14px; word-break: keep-all; }
+.fixrep { margin: 4px 0 6px; font-size: 13px; color: var(--sub); word-break: keep-all; }
+.fixact .sbtn { margin: 4px 6px 0 0; font-size: 13px; min-height: 34px; padding: 5px 10px; }
+.fixform { margin-top: 8px; } .fixform textarea { min-height: 70px; } .fixform .sbtn { margin-top: 6px; }
+.fixitem .msg:empty { display: none; }
+table.rc tr.has-rsn td { border-bottom: 0; padding-bottom: 2px; }
+table.rc tr.rsn td { text-align: left; white-space: normal; padding-top: 0; font-size: 13px; word-break: keep-all; }
+.rsn-r { color: #b91c1c; } .rsn-h { color: #1d4ed8; } .rsn-r a, .rsn-h a { color: inherit; text-decoration: underline; word-break: break-all; }
+@media (prefers-color-scheme: dark) { .rsn-r { color: #f87171; } .rsn-h { color: #93c5fd; } }
 .seg.two { grid-template-columns: repeat(2, 1fr); }
 .hseg { margin-bottom: 8px; }
 .hbasis { display: flex; align-items: center; gap: 6px; margin: 2px 0 10px; font-size: 13px; }
@@ -355,7 +368,7 @@ function showLink() {
 // ---------- 화면 ----------
 function renderShell() {
   // 제작자 표시는 본인 확인 뒤 서버에서 받음(깃허브 화면 파일에는 이름이 없음)
-  $('app').innerHTML = '<div id="form"></div><div id="recent"></div>' + (D.credit ? '<div class="credit">' + esc(D.credit) + '</div>' : '');
+  $('app').innerHTML = '<div id="fixes"></div><div id="form"></div><div id="recent"></div>' + (D.credit ? '<div class="credit">' + esc(D.credit) + '</div>' : '');
   render(); renderRecent();
 }
 function choices(key, opts, col, sub) {
@@ -451,10 +464,12 @@ function siteBlock(place) {
 }
 /** 고른 현장 한 줄: K번호(지역) / 현장 이름 두 줄로 */
 function siteHtml(v) { var m = /^(K\d{5}(?:\([^)]*\))?)-(.+)$/.exec(String(v || '')); return m ? esc(m[1]) + '<br>' + esc(m[2]) : esc(v); }
+/** 입력 칸이 필요한지(needIf: 인원 2명 이상이면 함께 먹은 직원 필수 등) */
+function need(f) { return f.required || (!!f.needIf && Number(S.fields[f.needIf.field] || 0) > f.needIf.gt); }
 function fieldsBlock(p) {
   var h = '';
   p.fields.forEach(function (f) {
-    h += '<label class="f">' + esc(f.name) + (f.required ? '' : ' <span class="muted">(선택)</span>') + '</label>';
+    h += '<label class="f">' + esc(f.name) + (f.required ? '' : ' <span class="muted">(' + (f.needIf ? f.needIf.field + ' ' + (f.needIf.gt + 1) + '명 이상이면 필수' : '선택') + ')</span>') + '</label>';
     var v = S.fields[f.name] || '';
     if (f.type === 'mc') h += choices('field', f.choices.map(function (c) { return [c, c]; }), false, f.name);
     else if (f.type === 'list') h += choices('field', D.cars.map(function (c) { return [c.value, c.label]; }), true, f.name);
@@ -509,11 +524,31 @@ function rcAmt(r) {
   if (r.allowed != null && r.claim != null && r.allowed !== r.claim) return '인정 ' + won(r.allowed) + '원<br><span class="muted">청구 ' + won(r.claim) + '원</span><br>';
   return a != null ? won(a) + '원<br>' : '';
 }
+/** 글자 속 주소를 누를 수 있는 링크로(반려 사유의 신청 주소 등) */
+function linkify(t) { return esc(t).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>'); }
 function rcRow(r, dt) {
-  return '<tr' + (r.canEdit ? ' class="has-act"' : '') + '><td>' + esc(dt) + '<br><span class="muted">' + esc(r.no) + '</span></td><td>' + rcMid(r) + '</td><td>' + rcAmt(r) + esc(r.status) + '</td></tr>' +
+  var rsn = r.reason ? '<tr class="rsn"><td colspan="3"><span class="' + (r.status === '반려' ? 'rsn-r">반려 사유: ' : 'rsn-h">보류 사유: ') + linkify(r.reason) + '</span></td></tr>' : '';
+  return '<tr' + (r.canEdit ? ' class="has-act"' : rsn ? ' class="has-rsn"' : '') + '><td>' + esc(dt) + '<br><span class="muted">' + esc(r.no) + '</span></td><td>' + rcMid(r) + '</td><td>' + rcAmt(r) + esc(r.status) + '</td></tr>' + rsn +
     (r.canEdit ? '<tr class="act"><td colspan="3"><button type="button" class="sbtn" data-redo="' + esc(r.no) + '">고쳐서 다시 내기</button><button type="button" class="sbtn" data-cancel="' + esc(r.no) + '">취소</button><div class="msg err" id="rcm-' + esc(r.no) + '"></div></td></tr>' : '');
 }
+/** 맨 위 '보완 요청' 칸: 회계인사팀이 확인을 요청한 건(달이 지나도 고쳐서 다시 내기·회신 가능) */
+function renderFixes() {
+  var el = $('fixes'); if (!el || !D) return;
+  var F = (D.history || []).filter(function (r) { return r.fix; });
+  if (!F.length) { el.innerHTML = ''; return; }
+  el.innerHTML = '<div class="blk fixblk"><h3>보완 요청 ' + F.length + '건</h3>' + hint('회계인사팀이 확인을 요청한 영수증입니다. 고쳐서 다시 내거나 회신을 남겨 주세요.') +
+    F.map(function (r) {
+      var a = r.amount !== undefined ? r.amount : r.total;
+      return '<div class="fixitem"><div class="fixhead">' + esc((r.paid || r.ts).slice(5, 10).replace('-', '/')) + ' · ' + esc(r.lunch ? (r.merchant || '점심 식대') : r.cat) + (r.merchant && !r.lunch ? ' · ' + esc(r.merchant) : '') + (a != null ? ' · ' + won(a) + '원' : '') +
+        ' <span class="muted">' + esc(r.no) + '</span></div><div class="fixreq">요청: ' + esc(r.fix) + '</div>' +
+        (r.reply ? '<div class="fixrep">내 회신: ' + esc(r.reply).replace(/\n/g, '<br>') + '</div>' : '') +
+        '<div class="fixact"><button type="button" class="sbtn" data-redo="' + esc(r.no) + '">고쳐서 다시 내기</button><button type="button" class="sbtn" data-reply="' + esc(r.no) + '">' + (r.reply ? '회신 더 하기' : '회신하기') + '</button><button type="button" class="sbtn" data-cancel="' + esc(r.no) + '">취소</button></div>' +
+        '<div class="fixform hidden" id="rf-' + esc(r.no) + '"><textarea id="rt-' + esc(r.no) + '" placeholder="예: 김새봄, 김소연 실장님과 3명이 먹었습니다"></textarea><button type="button" class="sbtn" data-replysend="' + esc(r.no) + '">보내기</button></div>' +
+        '<div class="msg err"></div></div>';
+    }).join('') + '</div>';
+}
 function renderRecent() {
+  renderFixes();
   var el = $('recent'); if (!el || !D) return;
   var H = D.history;
   if (!H) { // 예전 서버(최근 10건만 줌)
@@ -579,7 +614,7 @@ document.addEventListener('click', function (ev) {
   if (e && S) { S.edit = e; if (e === 'site') { S.siteQ = ''; S.showAll = false; } render(true); return; }
   if (ev.target && ev.target.id === 'f-next') {
     var p = D.pages[D.cats[S.cat].page], m = [];
-    p.fields.forEach(function (f) { var v = String(S.fields[f.name] || '').trim(); if (f.required && !v) m.push(f.name); else if (v && f.type === 'int' && !/^\d+$/.test(v)) m.push(f.name + '(숫자)'); });
+    p.fields.forEach(function (f) { var v = String(S.fields[f.name] || '').trim(); if (need(f) && !v) m.push(f.name); else if (v && f.type === 'int' && !/^\d+$/.test(v)) m.push(f.name + '(숫자)'); });
     if (m.length) { $('f-msg').textContent = '입력해 주세요: ' + m.join(', '); return; }
     S.fieldsOk = true; S.edit = ''; render(true);
   }
@@ -602,16 +637,30 @@ document.addEventListener('click', function (ev) {
     }
     t.disabled = true; t.textContent = '취소하는 중…';
     call('cancelReceipt', TOKEN, no).then(function (r) { D.recent = r.recent; if (r.history) { D.history = r.history; D.months = r.months; } if (S && S.replace === no) { S = blank(); render(); } renderRecent(); })
-      .catch(function (e) { t.disabled = false; t.removeAttribute('data-arm'); t.textContent = '취소'; m = $('rcm-' + no); if (m) m.textContent = e.message; });
+      .catch(function (e) { t.disabled = false; t.removeAttribute('data-arm'); t.textContent = '취소'; m = msgNear(t); if (m) m.textContent = e.message; });
     return;
   }
   no = t.getAttribute('data-redo');
   if (no) {
     t.disabled = true; t.textContent = '불러오는 중…';
     call('getReceiptForEdit', TOKEN, no).then(function (st) { t.disabled = false; t.textContent = '고쳐서 다시 내기'; loadForEdit(st); window.scrollTo(0, 0); })
-      .catch(function (e) { t.disabled = false; t.textContent = '고쳐서 다시 내기'; m = $('rcm-' + no); if (m) m.textContent = e.message; });
+      .catch(function (e) { t.disabled = false; t.textContent = '고쳐서 다시 내기'; m = msgNear(t); if (m) m.textContent = e.message; });
+    return;
+  }
+  // 보완 요청: [회신하기] → 입력 칸 열기, [보내기] → 회신 저장(상태 '회신함')
+  no = t.getAttribute('data-reply');
+  if (no) { var f = $('rf-' + no); if (f) { f.classList.toggle('hidden'); var ta = $('rt-' + no); if (ta && !f.classList.contains('hidden')) ta.focus(); } return; }
+  no = t.getAttribute('data-replysend');
+  if (no) {
+    var ta2 = $('rt-' + no), txt = ta2 ? ta2.value.trim() : '';
+    m = msgNear(t);
+    if (!txt) { if (m) m.textContent = '회신 내용을 적어 주세요.'; return; }
+    t.disabled = true; t.textContent = '보내는 중…';
+    call('replyFix', TOKEN, no, txt).then(function (r) { D.recent = r.recent; if (r.history) { D.history = r.history; D.months = r.months; } renderRecent(); })
+      .catch(function (e) { t.disabled = false; t.textContent = '보내기'; if (m) m.textContent = e.message; });
   }
 });
+function msgNear(t) { var box = t.closest('td, .fixitem'); return box ? box.querySelector('.msg') : null; }
 function loadForEdit(st) {
   S = blank();
   ['kind', 'pay', 'card', 'shop', 'group', 'cat', 'use', 'ksite', 'site', 'place', 'memo'].forEach(function (k) { S[k] = st[k] || ''; });
@@ -620,7 +669,7 @@ function loadForEdit(st) {
     S.files[k] = ((st.files || {})[k] || []).map(function (f) { return { lid: ++LID, name: f.name || '사진', status: 'done', id: f.id, url: f.thumb || '', pdf: !!f.pdf }; });
   });
   var spec = S.cat && D.cats[S.cat], page = spec && spec.page ? D.pages[spec.page] : null;
-  S.fieldsOk = !!(page && page.fields.every(function (f) { return !f.required || String(S.fields[f.name] || '').trim(); }));
+  S.fieldsOk = !!(page && page.fields.every(function (f) { return !need(f) || String(S.fields[f.name] || '').trim(); }));
   render();
 }
 
@@ -710,7 +759,7 @@ function missing() {
   var spec = D.cats[S.cat];
   if (spec.page) {
     var p = D.pages[spec.page];
-    p.fields.forEach(function (f) { var v = String(S.fields[f.name] || '').trim(); if (f.required && !v) m.push(f.name); else if (v && f.type === 'int' && !/^\d+$/.test(v)) m.push(f.name + '(숫자)'); });
+    p.fields.forEach(function (f) { var v = String(S.fields[f.name] || '').trim(); if (need(f) && !v) m.push(f.name); else if (v && f.type === 'int' && !/^\d+$/.test(v)) m.push(f.name + '(숫자)'); });
     if (p.photo && !ids('photo').length) m.push('물품 사진');
   }
   if (spec.next === 'USE') { if (!S.use) m.push('사용처'); else if (S.use === O.USE_SITE && !S.site) m.push('현장'); else if (S.use === O.USE_PLACE && !S.place) m.push('매장·사무실·물류'); }
